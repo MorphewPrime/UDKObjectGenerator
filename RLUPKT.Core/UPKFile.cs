@@ -114,37 +114,156 @@ namespace RLUPKT.Core
             {
                 AESKeys.InitKeys();
             }
-            for (int i = 0; i < AESKeys.KeyList.Count; i++)
+
+            // Pick the key by checking the decrypted name table, then unpack ONCE.
+            // The old loop treated any unpack error as "wrong key" and retried every key in keys.txt,
+            // so a format change (licensee 34 chunk records) turned into ~1100 garbage unpacks and a
+            // multi-GB runaway.
+            // Contract kept from the original: never throw, return NoMatchingKeys on failure.
+            // Eliot.UELib's LoadPackage returns null (package skipped) for NoMatchingKeys, but falls back
+            // to a full plain load if this throws - which breaks on RL's plain EngineMaterials/EngineResources.
+            var fileName = Path.GetFileName(FilePath);
+            int keyIndex;
+            try
             {
-
-                try
-                {
-                    var key = AESKeys.KeyList[i];
-                    Decrypt(new RLDecryptor().GetCryptoTransform(key), outputStream);
-                    AESKeys.KeyListSuccessCount[i] += 1;
-                    return DecryptionState.Success;
-                }
-                catch (FileNotFoundException e)
-                {
-                    Console.WriteLine($"Missing file!: {e.FileName}");
-                    return DecryptionState.FileMissing;
-                }
-                catch (Exception)
-                {
-                    if (i + 1 != AESKeys.KeyList.Count)
-                    {
-                        continue;
-                    }
-                    else
-                    {
-                        return DecryptionState.NoMatchingKeys;
-                    }
-
-                }
+                keyIndex = FindKeyIndex();
+            }
+            catch (FileNotFoundException e)
+            {
+                Console.WriteLine($"Missing file!: {e.FileName}");
+                return DecryptionState.FileMissing;
+            }
+            catch (Exception)
+            {
+                return DecryptionState.NoMatchingKeys; // header is not an RL package summary
             }
 
+            if (keyIndex < 0)
+            {
+                if (!isPlainPackage)
+                {
+                    Console.WriteLine($"No key in keys.txt decrypts {fileName} ({AESKeys.KeyList.Count} keys tried); skipping it.");
+                }
+                return DecryptionState.NoMatchingKeys;
+            }
 
-            return DecryptionState.NoMatchingKeys;
+            try
+            {
+                Decrypt(new RLDecryptor().GetCryptoTransform(AESKeys.KeyList[keyIndex]), outputStream);
+            }
+            catch (FileNotFoundException e)
+            {
+                Console.WriteLine($"Missing file!: {e.FileName}");
+                return DecryptionState.FileMissing;
+            }
+            catch (Exception e)
+            {
+                Console.WriteLine($"{fileName}: key found but unpacking failed (package version {Header.FileVersion}/{Header.LicenseeVersion}): {e.Message}");
+                return DecryptionState.NoMatchingKeys;
+            }
+            AESKeys.KeyListSuccessCount[keyIndex] += 1;
+            return DecryptionState.Success;
+        }
+
+        // Set by FindKeyIndex when the name table is readable without decryption (plain UDK package).
+        private bool isPlainPackage;
+
+        // Returns the index in AESKeys.KeyList of the key that turns the start of the encrypted
+        // block into a valid name table, or -1 if none does.
+        private int FindKeyIndex()
+        {
+            if (!IsHeaderDeserialized)
+            {
+                DeserializeHeader();
+            }
+            var probeSize = Math.Min(EncryptedSize, 4096) & ~15;
+            if (probeSize <= 0)
+            {
+                return -1;
+            }
+            var probe = new byte[probeSize];
+            using (var binaryReader = new BinaryReader(File.OpenRead(FilePath)))
+            {
+                binaryReader.BaseStream.Position = Header.NameOffset;
+                if (binaryReader.Read(probe, 0, probe.Length) != probe.Length)
+                {
+                    return -1;
+                }
+            }
+            isPlainPackage = LooksLikeNameTable(probe, Math.Min(Header.NameCount, 4));
+            if (isPlainPackage)
+            {
+                return -1;
+            }
+            for (int i = 0; i < AESKeys.KeyList.Count; i++)
+            {
+                var key = AESKeys.KeyList[i];
+                if (key == null || key.Length != 32)
+                {
+                    continue;
+                }
+                var plain = new RLDecryptor().GetCryptoTransform(key).TransformFinalBlock(probe, 0, probe.Length);
+                if (LooksLikeNameTable(plain, Math.Min(Header.NameCount, 4)))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        // A name table entry is an FString (int32 length incl. terminator, then ASCII or UTF-16 text)
+        // followed by 8 bytes of object flags.
+        private static bool LooksLikeNameTable(byte[] data, int entriesToCheck)
+        {
+            if (entriesToCheck <= 0)
+            {
+                return false;
+            }
+            var pos = 0;
+            var checkedEntries = 0;
+            while (checkedEntries < entriesToCheck && pos + 4 <= data.Length)
+            {
+                var length = BitConverter.ToInt32(data, pos);
+                pos += 4;
+                if (length > 0 && length <= 1024)
+                {
+                    if (pos + length > data.Length)
+                    {
+                        break;
+                    }
+                    if (data[pos + length - 1] != 0)
+                    {
+                        return false;
+                    }
+                    for (var c = pos; c < pos + length - 1; c++)
+                    {
+                        if (data[c] < 32 || data[c] > 126)
+                        {
+                            return false;
+                        }
+                    }
+                    pos += length + 8;
+                }
+                else if (length < 0 && length >= -1024)
+                {
+                    var bytes = -length * 2;
+                    if (pos + bytes > data.Length)
+                    {
+                        break;
+                    }
+                    if (data[pos + bytes - 2] != 0 || data[pos + bytes - 1] != 0)
+                    {
+                        return false;
+                    }
+                    pos += bytes + 8;
+                }
+                else
+                {
+                    return false;
+                }
+                checkedEntries++;
+            }
+            return checkedEntries > 0;
         }
 
         private byte[] DecryptData(ICryptoTransform decryptor)

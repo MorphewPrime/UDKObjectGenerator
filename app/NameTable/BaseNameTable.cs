@@ -17,7 +17,7 @@ namespace UDKObjectGenerator.NameTable
         public BaseNameTable(UObject uObj, string fileName, bool useInvisitek, bool useLayers)
         {
             UObj = uObj;
-            TextObject = uObj.Decompile();
+            TextObject = ArchetypeProperties.AddInherited(uObj, uObj.Decompile());
             FileName = fileName;
             UseInvisitek = useInvisitek;
             UseLayers = useLayers;

@@ -19,9 +19,14 @@ namespace RLUPKT.Core.UTypes
 		public void Deserialize(BinaryReader Reader)
 		{
 			var Length = Reader.ReadInt32();
+			if (Length < 0)
+			{
+				throw new InvalidDataException($"Bad array length {Length} at offset {Reader.BaseStream.Position - 4}");
+			}
 
 			Clear();
-			Capacity = Length;
+			// Grow as elements are read: a garbage length must not reserve gigabytes up front
+			Capacity = Math.Min(Length, 1024);
 
 			for (var i = 0; i < Length; i++)
 			{

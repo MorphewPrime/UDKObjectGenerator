@@ -29,7 +29,13 @@ namespace UDKObjectGenerator
         /// </summary>
         private void InitializeComponent()
         {
+            components = new System.ComponentModel.Container();
             btnGenerate = new System.Windows.Forms.Button();
+            btnFinishMap = new System.Windows.Forms.Button();
+            toolTip1 = new System.Windows.Forms.ToolTip(components);
+            openFileDialogMap = new System.Windows.Forms.OpenFileDialog();
+            saveFileDialogMap = new System.Windows.Forms.SaveFileDialog();
+            bgWorkerFinish = new System.ComponentModel.BackgroundWorker();
             lblTypesToGenerate = new System.Windows.Forms.Label();
             openFileDialog1 = new System.Windows.Forms.OpenFileDialog();
             btnBrowse = new System.Windows.Forms.Button();
@@ -70,7 +76,40 @@ namespace UDKObjectGenerator
             btnGenerate.Text = "Generate";
             btnGenerate.UseVisualStyleBackColor = true;
             btnGenerate.Click += BtnGenerate_Click;
-            // 
+            //
+            // btnFinishMap
+            //
+            btnFinishMap.Enabled = false;
+            btnFinishMap.Location = new System.Drawing.Point(6, 337);
+            btnFinishMap.Name = "btnFinishMap";
+            btnFinishMap.Size = new System.Drawing.Size(261, 30);
+            btnFinishMap.TabIndex = 9;
+            btnFinishMap.Text = "Finish map ...";
+            btnFinishMap.UseVisualStyleBackColor = true;
+            btnFinishMap.Click += BtnFinishMap_Click;
+            toolTip1.SetToolTip(btnFinishMap, FinishMapTip);
+            //
+            // toolTip1
+            //
+            toolTip1.AutoPopDelay = 30000;
+            toolTip1.InitialDelay = 400;
+            toolTip1.ReshowDelay = 100;
+            toolTip1.ToolTipTitle = "Finish map";
+            //
+            // openFileDialogMap
+            //
+            openFileDialogMap.Filter = "UDK maps|*.udk";
+            //
+            // saveFileDialogMap
+            //
+            saveFileDialogMap.Filter = "UDK maps|*.udk";
+            saveFileDialogMap.OverwritePrompt = true;
+            //
+            // bgWorkerFinish
+            //
+            bgWorkerFinish.DoWork += BgWorkerFinish_DoWork;
+            bgWorkerFinish.RunWorkerCompleted += BgWorkerFinish_RunWorkerCompleted;
+            //
             // lblTypesToGenerate
             // 
             lblTypesToGenerate.AutoSize = true;
@@ -143,6 +182,7 @@ namespace UDKObjectGenerator
             tabPage1.Controls.Add(btnBrowse);
             tabPage1.Controls.Add(lblSettings);
             tabPage1.Controls.Add(btnGenerate);
+            tabPage1.Controls.Add(btnFinishMap);
             tabPage1.Controls.Add(lblFileName);
             tabPage1.Location = new System.Drawing.Point(4, 24);
             tabPage1.Name = "tabPage1";
@@ -155,7 +195,7 @@ namespace UDKObjectGenerator
             // 
             lstBoxTypesToGenerate.FormattingEnabled = true;
             lstBoxTypesToGenerate.ItemHeight = 15;
-            lstBoxTypesToGenerate.Items.AddRange(new object[] { "AkAmbientSoundActor", "DynamicMeshActor_TA", "ExponentialHeightFog", "InterpActor", "LensFlareSource", "ParticleSystemComponent", "PlayerStart_TA", "SceneCaptureCubeMapActor", "StaticMeshActor", "StaticMeshComponent" });
+            lstBoxTypesToGenerate.Items.AddRange(new object[] { "AkAmbientSoundActor", "DynamicMeshActor_TA", "ExponentialHeightFog", "InterpActor", "LensFlareSource", "Lights", "ParticleSystemComponent", "PlayerStart_TA", "SceneCaptureCubeMapActor", "StaticMeshActor", "StaticMeshComponent", "Wind" });
             lstBoxTypesToGenerate.Location = new System.Drawing.Point(6, 169);
             lstBoxTypesToGenerate.Name = "lstBoxTypesToGenerate";
             lstBoxTypesToGenerate.SelectionMode = System.Windows.Forms.SelectionMode.MultiExtended;
@@ -311,6 +351,11 @@ namespace UDKObjectGenerator
         #endregion
 
         private System.Windows.Forms.Button btnGenerate;
+        private System.Windows.Forms.Button btnFinishMap;
+        private System.Windows.Forms.ToolTip toolTip1;
+        private System.Windows.Forms.OpenFileDialog openFileDialogMap;
+        private System.Windows.Forms.SaveFileDialog saveFileDialogMap;
+        private System.ComponentModel.BackgroundWorker bgWorkerFinish;
         private System.Windows.Forms.Label lblTypesToGenerate;
         private System.Windows.Forms.OpenFileDialog openFileDialog1;
         private System.Windows.Forms.Button btnBrowse;

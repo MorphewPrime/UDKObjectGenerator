@@ -26,7 +26,9 @@ namespace UDKObjectGenerator.NameTable
             {
                 if (!objectCreated)
                 {
-                    if (Regex.IsMatch(line, @"begin object name=ExponentialHeightFog(?!Component)\w+ class=ExponentialHeightFog", RegexOptions.IgnoreCase))
+                    // The actor's own block. \w* (not \w+): Park_P's fog actor is named plain "ExponentialHeightFog",
+                    // and with \w+ its line was kept as a second, bogus component (UDK then dropped the whole fog).
+                    if (Regex.IsMatch(line, @"begin object name=ExponentialHeightFog(?!Component)\w* class=ExponentialHeightFog(?!Component)", RegexOptions.IgnoreCase))
                         continue;
 
                     if (line.ToLower().Contains("begin object "))

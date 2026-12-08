@@ -27,16 +27,33 @@ namespace RLUPKT.Core.Encryption
             var keys = GetKeysFromFile(file);
             // Add keys from the file
             KeyList.AddRange(keys);
-            KeyListSuccessCount.AddRange(KeyList.Select(item => 0));
+            KeyListSuccessCount.AddRange(keys.Select(item => 0));
         }
 
         private static List<byte[]> GetKeysFromFile(string file)
         {
             var keys = new List<byte[]>();
             string[] stringKeys = File.ReadAllLines(file);
-            foreach (var key in stringKeys)
+            foreach (var line in stringKeys)
             {
-                keys.Add(Convert.FromBase64String(key));
+                var key = line.Trim();
+                if (key.Length == 0)
+                {
+                    continue;
+                }
+                try
+                {
+                    var bytes = Convert.FromBase64String(key);
+                    if (bytes.Length == 32)
+                    {
+                        keys.Add(bytes);
+                        continue;
+                    }
+                }
+                catch (FormatException)
+                {
+                }
+                Console.WriteLine($"keys.txt: skipping a line that is not a base64 AES-256 key");
             }
             return keys;
         }
@@ -47,7 +64,14 @@ namespace RLUPKT.Core.Encryption
             KeyList.Add(AESKey1);
             KeyListSuccessCount.Add(0);
 
-            if (File.Exists("keys.txt"))
+            // keys.txt next to the DLL first (the working directory differs when started from a shortcut),
+            // then the working directory as before
+            var besideDll = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "keys.txt");
+            if (File.Exists(besideDll))
+            {
+                InitKeysFromFile(besideDll);
+            }
+            else if (File.Exists("keys.txt"))
             {
                 InitKeysFromFile("keys.txt");
             }
